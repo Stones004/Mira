@@ -1,0 +1,30 @@
+{"cat":"edit","msg":"no wait, 6 works better","hist":[["user","remind me at 5 pm to pick up the parcel"],["assistant","Reminder set: 'pick up the parcel', today 5:00 pm."]],"last":["pick up the parcel","5 pm"],"want":[["update_reminder","6"]]}
+{"cat":"edit","msg":"change it to 10:30","last":["submit the form","tomorrow 9 am"],"want":[["update_reminder","10:30"]]}
+{"cat":"edit","msg":"can you shift that to sunday evening at 7","last":["call Ravi","tomorrow 6 pm"],"want":[["update_reminder","sunday"]]}
+{"cat": "edit", "msg": "usko 9 baje kar do", "last": ["dawai lena", "8 pm"], "want": [["update_reminder", "9"]], "lang": "hinglish"}
+{"cat":"edit","msg":"push it to tomorrow, same time","last":["water the plants","6 pm"],"want":[["update_reminder","tomorrow"]]}
+{"cat":"edit","msg":"the gym one should be 6:30 am","last":["go to the gym","tomorrow 7 am"],"want":[["update_reminder","6:30"]]}
+{"cat":"cancel","msg":"cancel that one","last":["buy milk","6 pm"],"want":[["cancel_reminder"]]}
+{"cat":"cancel","msg":"I don't need the milk reminder anymore","last":["buy milk","6 pm"],"want":[["cancel_reminder"]]}
+{"cat":"cancel","msg":"wo reminder hata do","last":["buy milk","6 pm"],"want":[["cancel_reminder"]]}
+{"cat":"repeat","msg":"one more for 9 pm, to lock the door","hist":[["user","remind me at 8 pm to feed the cat"],["assistant","Reminder set: 'feed the cat', today 8:00 pm."]],"last":["feed the cat","8 pm"],"want":[["add_reminder","lock","9"]]}
+{"cat":"repeat","msg":"also remind me on monday at 10 am to renew the pass","last":["feed the cat","8 pm"],"want":[["add_reminder","pass","monday"]]}
+{"cat":"correction","msg":"remind me at 4 to email the report, sorry I mean 5 pm","want":[["add_reminder","report","5"]]}
+{"cat":"correction","msg":"set an alarm for saturday 8 am for the trek, actually make it sunday 8 am","want":[["add_reminder","trek","sunday"]]}
+{"cat":"vague","msg":"remind me sometime this weekend to clean the bike","want":[["add_reminder","bike","weekend"]]}
+{"cat":"vague","msg":"remind me next week to follow up with the bank","want":[["add_reminder","bank","next week"]]}
+{"cat": "quote", "msg": "aur Axis Bank?", "hist": [["user", "SBI ka bhav?"], ["assistant", "State Bank of India (SBIN.NS): 800.00"]], "want": [["get_quote", "axis"]], "lang": "hinglish"}
+{"cat":"quote","msg":"is Wipro up or down today","want":[["get_quote","wipro"]]}
+{"cat":"note","msg":"save this: landlord agreed to fix the geyser by the 10th","want":[["add_note","geyser","10th"]]}
+{"cat": "note", "msg": "note kar lo ki Sameer ko 1200 dene hain", "want": [["add_note", "1200"]], "lang": "hinglish"}
+{"cat":"find_note","msg":"do I have a note about the geyser?","want":[["search_notes","geyser"]]}
+{"cat":"search","msg":"google the last date for GATE registration","want":[["web_search","gate"]]}
+{"cat":"email","msg":"draft a mail to Nisha thanking her for the notes","want":[["draft_email","nisha"]]}
+{"cat":"chat","msg":"do you remember my sister's name?","want":[]}
+{"cat":"chat","msg":"what were we talking about earlier?","want":[]}
+{"cat":"chat","msg":"okay cool, good night","last":["feed the cat","8 pm"],"want":[]}
+{"cat":"chat","msg":"I moved all my stuff to the new flat today, exhausted","last":["feed the cat","8 pm"],"want":[]}
+{"cat":"chat","msg":"I should really sleep earlier","want":[]}
+{"cat":"unsupported","msg":"play some music","want":[]}
+{"cat":"unsupported","msg":"let me know when it stops raining","want":[]}
+{"cat":"multi","msg":"check TCS and remind me at 3 pm to call the broker","want":[["get_quote","tcs"],["add_reminder","broker","3"]]}

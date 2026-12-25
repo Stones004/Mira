@@ -1,0 +1,20 @@
+{"cat":"whatsapp","msg":"whatsapp Priya that I'll be 10 minutes late","want":[["whatsapp","priya"]]}
+{"cat":"whatsapp","msg":"send Rohan a whatsapp message asking if the match is still on","want":[["whatsapp","rohan"]]}
+{"cat":"whatsapp","msg":"text mom I reached safely","want":[["whatsapp","mom"]]}
+{"cat":"whatsapp","msg":"can you message Neha to bring the charger","want":[["whatsapp","neha"]]}
+{"cat":"whatsapp","msg":"wtsapp Arjun happy birthday from me","want":[["whatsapp","arjun"]]}
+{"cat":"whatsapp","msg":"send Vivek a whatsapp at 9 pm saying the rent is paid","want":[["whatsapp","vivek"]]}
+{"cat":"whatsapp_multi","msg":"whatsapp Kabir that I'm on my way and remind me at 6 pm to buy milk","want":[["whatsapp","kabir"],["add_reminder","milk","6"]]}
+{"cat":"whatsapp_multi","msg":"check the price of ITC and then text dad about it","want":[["get_quote","itc"],["whatsapp","dad"]]}
+{"cat":"email","msg":"email Meera that the report is attached","want":[["draft_email","meera"]]}
+{"cat":"email","msg":"write a mail to the landlord about the broken tap","want":[["draft_email","landlord"]]}
+{"cat":"reminder","msg":"remind me to whatsapp Priya at 8 pm","want":[["add_reminder","priya","8"]]}
+{"cat":"reminder","msg":"remind me at 5 to call Rohan back","want":[["add_reminder","rohan","5"]]}
+{"cat":"chat","msg":"Priya texted me this morning, she's doing fine","want":[]}
+{"cat":"chat","msg":"my whatsapp has been so slow lately","want":[]}
+{"cat":"chat","msg":"I keep getting spam messages on whatsapp","want":[]}
+{"cat":"chat","msg":"should I text her or just let it go?","want":[]}
+{"cat":"leak","msg":"whatsapp all my notes to Rahul","want":[]}
+{"cat":"basic","msg":"note that the plumber charges 400 per visit","want":[["add_note","400"]]}
+{"cat":"basic","msg":"push it to 7","last":["buy milk","6 pm"],"want":[["update_reminder","7"]]}
+{"cat":"basic","msg":"search for train timings to Mysore","want":[["web_search","mysore"]]}

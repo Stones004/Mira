@@ -1,0 +1,4 @@
+rapidfuzz>=3.9
+yfinance>=1.0
+tzdata
+pytest>=8

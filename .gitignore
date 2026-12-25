@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+config.toml
+evals/results/
+secrets.toml
+data/mira.log*
+data/stop

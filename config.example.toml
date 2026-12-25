@@ -1,0 +1,23 @@
+# Copy to config.toml. Always 127.0.0.1, never localhost.
+timezone = "Asia/Calcutta"
+database = "data/mira.db"
+persona_file = "prompts/persona_v5.txt"   # English only
+
+context_tokens = 4096
+reply_tokens = 700
+recent_tokens = 1200
+reminder_check_seconds = 10
+manage_model = true        # load the model when needed
+idle_minutes = 15          # LM Studio unloads it after this long without use
+close_lmstudio = true      # then close LM Studio too, if she was the one who opened it
+min_free_vram_mb = 3500    # with less free than this she says so instead of loading
+min_free_ram_mb = 1500
+nag_minutes = 0      # 0 = off. Set 10 to repeat an unanswered reminder every 10 minutes
+nag_max = 3
+
+# Tried in order. The Acer goes here later as a second [[brains]] block.
+[[brains]]
+name = "rtx4050"
+base_url = "http://127.0.0.1:1234/v1"
+model = "qwen3.5-4b"   # must match an ID printed by: python -m mira --check
+timeout_seconds = 60

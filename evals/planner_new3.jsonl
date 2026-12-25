@@ -1,0 +1,30 @@
+{"cat":"edit","msg":"hmm 4:30 would be easier","last":["meet the advisor","4 pm"],"want":[["update_reminder","4:30"]]}
+{"cat":"edit","msg":"let's do saturday for that","last":["service the bike","tomorrow 10 am"],"want":[["update_reminder","saturday"]]}
+{"cat":"edit","msg":"sorry, I meant 11","last":["join the webinar","tomorrow 10 am"],"want":[["update_reminder","11"]]}
+{"cat":"edit","msg":"an hour later please","last":["call the bank","3 pm"],"want":[["update_reminder"]]}
+{"cat": "edit", "msg": "isko parso kar do", "last": ["bill bharna", "tomorrow 6 pm"], "want": [["update_reminder", "parso"]], "lang": "hinglish"}
+{"cat": "edit", "msg": "bank wala 5 baje rakho", "last": ["call the bank", "3 pm"], "want": [["update_reminder", "5"]], "lang": "hinglish"}
+{"cat":"edit","msg":"keep the webinar for 9:15 am","last":["join the webinar","tomorrow 10 am"],"want":[["update_reminder","9:15"]]}
+{"cat":"cancel","msg":"no longer going to the webinar, so skip it","last":["join the webinar","tomorrow 10 am"],"want":[["cancel_reminder"]]}
+{"cat":"cancel","msg":"take that off my list","last":["call the bank","3 pm"],"want":[["cancel_reminder"]]}
+{"cat":"cancel","msg":"ab uski zaroorat nahi","last":["call the bank","3 pm"],"want":[["cancel_reminder"]]}
+{"cat":"quote","msg":"did Titan fall today?","want":[["get_quote","titan"]]}
+{"cat":"quote","msg":"where's Sun Pharma at","want":[["get_quote","sun pharma"]]}
+{"cat": "quote", "msg": "Kotak ka kya haal hai", "want": [["get_quote", "kotak"]], "lang": "hinglish"}
+{"cat":"trap","msg":"I'll be home by 9 today","last":["call the bank","3 pm"],"want":[]}
+{"cat":"trap","msg":"the webinar yesterday was a waste of time","last":["call the bank","3 pm"],"want":[]}
+{"cat":"trap","msg":"dinner at 8 with the team was fun","last":["call the bank","3 pm"],"want":[]}
+{"cat":"trap","msg":"woke up at 6 and couldn't fall back asleep","last":["join the webinar","tomorrow 10 am"],"want":[]}
+{"cat":"trap","msg":"the bank guy was so rude on the phone","last":["call the bank","3 pm"],"want":[]}
+{"cat":"trap","msg":"is Titan the bigger moon or Europa?","want":[]}
+{"cat":"trap","msg":"my dad worked at Tata Steel for twenty years","want":[]}
+{"cat":"trap","msg":"I don't need much sleep these days","last":["call the bank","3 pm"],"want":[]}
+{"cat":"trap","msg":"tomorrow is going to be a long one","last":["call the bank","3 pm"],"want":[]}
+{"cat":"trap","msg":"7 people showed up, better than I hoped","last":["meet the advisor","4 pm"],"want":[]}
+{"cat":"basic","msg":"remind me at 6 tomorrow evening to water the tulsi","want":[["add_reminder","tulsi","6"]]}
+{"cat":"basic","msg":"note: gate code is 7719","want":[["add_note","7719"]]}
+{"cat":"basic","msg":"mail Arvind that I'll send the slides tonight","want":[["draft_email","arvind"]]}
+{"cat":"basic","msg":"search how to renew a driving licence in Karnataka","want":[["web_search","licence"]]}
+{"cat":"basic","msg":"snooze it 15 min","hist":[["assistant","⏰ take medicine"]],"want":[["snooze_reminder","15"]]}
+{"cat":"basic","msg":"what all have I noted so far","want":[["search_notes"]]}
+{"cat":"basic","msg":"I feel like I wasted the whole day","want":[]}

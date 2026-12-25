@@ -1,0 +1,26 @@
+{"cat":"save","msg":"I work out in the evenings, never in the morning","want":["evening"]}
+{"cat":"save","msg":"my friends call me Dee","want":["dee"]}
+{"cat":"save","msg":"I'm learning Kannada these days","want":["kannada"]}
+{"cat":"save","msg":"can't stand horror movies, never could","want":["horror"]}
+{"cat": "save", "msg": "mera bhai Rohit Mumbai mein rehta hai", "want": ["rohit"], "lang": "hinglish"}
+{"cat": "save", "msg": "mujhe doodh pasand nahi", "want": ["milk"], "lang": "hinglish"}
+{"cat":"save","msg":"my dissertation guide is Dr Menon","want":["menon"]}
+{"cat":"save","msg":"keep in mind I don't check email on Sundays","want":["sunday"]}
+{"cat":"save","msg":"I use a Pixel phone and a Windows laptop","want":["pixel"]}
+{"cat":"save","msg":"we have placements starting on 5 February","want":["5"]}
+{"cat":"save","msg":"I want to become a quant researcher after my masters","want":["quant"]}
+{"cat":"update","known":["Darren's manager is Rajesh"],"msg":"my manager is Kavita now, Rajesh left","want":["kavita"],"replaces":1}
+{"cat":"known","known":["Darren is learning Kannada"],"msg":"my Kannada class got cancelled, still learning it though","want":[]}
+{"cat":"nothing","msg":"I'm going to sleep now","want":[]}
+{"cat":"nothing","msg":"I'm bored, tell me a joke","want":[]}
+{"cat":"nothing","msg":"I had a call with Rohit today","want":[]}
+{"cat":"nothing","msg":"what do you think of horror movies?","want":[]}
+{"cat":"nothing","msg":"I might switch to a Mac someday","want":[]}
+{"cat":"nothing","msg":"make it 8 instead","want":[]}
+{"cat":"nothing","msg":"note that the geyser is broken","want":[]}
+{"cat":"nothing","msg":"I'm watching the match right now","want":[]}
+{"cat":"nothing","msg":"my colleague said 'I am moving to Dubai next year'","want":[]}
+{"cat":"nothing","msg":"the food was terrible at lunch","want":[]}
+{"cat":"nothing","msg":"I miss how things used to be","want":[]}
+{"cat":"nothing","msg":"search for the best headphones under 5000","want":[]}
+{"cat":"nothing","msg":"ok thanks yaar","want":[]}

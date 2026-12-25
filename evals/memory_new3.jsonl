@@ -1,0 +1,18 @@
+{"cat":"save","msg":"I support RCB, always have","want":["rcb"]}
+{"cat":"save","msg":"my cousin Neha is getting married in June","want":["neha"]}
+{"cat":"save","msg":"I take the metro to office","want":["metro"]}
+{"cat": "save", "msg": "mujhe subah padhna pasand hai", "want": ["morning"], "lang": "hinglish"}
+{"cat":"save","msg":"I'm allergic to peanuts","want":["peanut"]}
+{"cat":"save","msg":"started a new role in the research team today","want":["research"]}
+{"cat":"save","msg":"my cat is named Momo","want":["momo"]}
+{"cat":"update","known":["Darren takes the metro to office"],"msg":"I drive to office now, stopped taking the metro","want":["drive"],"replaces":1}
+{"cat":"nothing","msg":"I met Sameer for coffee this evening","want":[]}
+{"cat":"nothing","msg":"went to the bank yesterday, what a queue","want":[]}
+{"cat":"nothing","msg":"I bought new headphones today","want":[]}
+{"cat":"nothing","msg":"spoke to Neha last night","want":[]}
+{"cat":"nothing","msg":"watched a terrible film yesterday","want":[]}
+{"cat":"nothing","msg":"I'm starving","want":[]}
+{"cat":"nothing","msg":"is Titan the bigger moon or Europa?","want":[]}
+{"cat":"nothing","msg":"the metro was so crowded this morning","want":[]}
+{"cat":"nothing","msg":"cancel the webinar one","want":[]}
+{"cat":"nothing","msg":"what time is it","want":[]}

@@ -5,21 +5,46 @@ messages, then his message with the changing parts (time, upcoming) at the very 
 """
 import re
 from dataclasses import dataclass
+from datetime import timedelta
+
+from .clock import from_db, nice
+from .dates import calendar_lines, on
 
 FACTS, UPCOMING, SUMMARY, TOOLS = 300, 150, 400, 1000
 
 ASKS_DATE = re.compile(r"\b(date|day|time|today|tonight|tomorrow|week|weekend|month|year|when|"
-                       r"schedule|calendar)\b", re.I)
+                       r"schedule|calendar|festivals?|holidays?|occasions?|special|celebrat\w*|birthday|christmas|xmas|diwali|holi|eid)\b", re.I)
+GAP = timedelta(hours=3)   # a longer silence than this means a new conversation
 
 
-def now_line(now, message):
-    """The full date invites remarks about it (she called 24 December Christmas), so it is
-    given only when his message is about days or time."""
-    if ASKS_DATE.search(message):
-        return f"[NOW: {now.strftime('%A %d %B %Y, %I:%M %p')}]"
+def now_line(now):
+    """Always the full date. Leaving it out made her say "Christmas Eve" on Christmas Day."""
     part = ("night" if now.hour < 5 else "morning" if now.hour < 12 else
             "afternoon" if now.hour < 17 else "evening" if now.hour < 21 else "night")
-    return f"[NOW: {part}]"
+    return f"[NOW: {now.strftime('%A %d %B %Y, %I:%M %p')}, {part}]"
+
+
+def calendar_block(now, message):
+    if ASKS_DATE.search(message):
+        return "[CALENDAR]\n" + "\n".join(f"- {x}" for x in calendar_lines(now))
+    today = on(now.date())
+    return f"[CALENDAR]\n- Today is {', '.join(today)}" if today else ""
+
+
+def with_gaps(rows, now):
+    """Recent messages, with the time added to his first message after each long silence, and a note
+    if the whole conversation is old. Without it, last night's "goodnight" reads as a minute ago."""
+    out, before = [], None
+    for m in rows:
+        at = from_db(m["created_at"], now.tzinfo) if m.get("created_at") else None
+        text = m["content"]
+        if at and m["role"] == "user" and now - at >= GAP and (before is None or at - before >= GAP):
+            text = f"({nice(at, now)}) {text}"
+        before = at or before
+        out.append({"role": m["role"], "content": text})
+    if before and now - before >= GAP:
+        return out, f"[LAST CHAT: {nice(before, now)}. That conversation is over; this is a new one.]"
+    return out, ""
 
 
 class TokenCounter:
@@ -85,6 +110,7 @@ def build(cfg, counter, *, persona, message, now, facts=(), summary="", recent=(
     tool_results = trim(tool_results, TOOLS, count)
 
     # Newest messages first until the slice is full.
+    recent, last_chat = with_gaps(recent, now)
     kept, used = [], 0
     for m in reversed(recent):
         used += count(m["content"]) + 5
@@ -106,7 +132,8 @@ def build(cfg, counter, *, persona, message, now, facts=(), summary="", recent=(
             tail.append("[UPCOMING]\n" + "\n".join(upcoming))
         if hint:
             tail.append(f"[{hint}]")
-        tail.append(now_line(now, message))
+        tail += [x for x in (calendar_block(now, message), last_chat) if x]
+        tail.append(now_line(now))
         # Chat templates expect the first turn after the system prompt to be his.
         turns = kept[next((i for i, m in enumerate(kept) if m["role"] == "user"), len(kept)):]
         return [{"role": "system", "content": system}, *turns,

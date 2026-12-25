@@ -11,7 +11,10 @@ from pathlib import Path
 
 from .brain import BrainError, BrainUnavailable
 from .config import ROOT, ConfigError, read_secret
+from .drafts import count_edit
 from .text import clean_line, new_numbers
+
+SAME = "\n\nYour last version was the same as the current one. Make it clearly different, and still true to what he asked."
 
 
 class ToolError(Exception):
@@ -114,7 +117,10 @@ def read_results(brain, query, results):
 
 TEXTER = """You write one short WhatsApp message that Darren will send from his own phone. Write as Darren, \
 speaking directly to the person ("you"), in casual plain English, one or two sentences. Say only what he asked to \
-say: no invented reasons, times, plans or feelings. No signature, no placeholders. Output JSON with message."""
+say: no invented reasons, times, plans or feelings. Wishes and greetings may be warm and imaginative. No signature, no placeholders.
+When you are given a current message and a change, output the current message with that change made: keep the parts he \
+didn't mention word for word, unless he wants a new version or a different style. Never write the change request itself \
+into the message. Output JSON with message."""
 
 
 def write_text(brain, to_name, request, previous=None, change=None):
@@ -122,15 +128,25 @@ def write_text(brain, to_name, request, previous=None, change=None):
     quoted = re.search(r"[\"“]([^\"”]{3,600})[\"”]", request)
     if quoted and not previous:
         return quoted[1].strip(), []
+    if previous:
+        done, detail = count_edit(previous, change)   # "replace the last 4 words with ...": code counts
+        if done:
+            return done, []
+        change = f"{change} {detail}".strip()
     user = f"TO: {to_name or 'someone'}\nWHAT HE ASKED FOR:\n{request}"
     if previous:
         user += f"\n\nCURRENT MESSAGE:\n{previous}\n\nCHANGE HE WANTS:\n{change}"
-    out = _json(brain, TEXTER, user, {"type": "object", "required": ["message"], "properties": {
-        "message": {"type": "string"}}}, 250)
-    text = str(out.get("message", "")).strip().strip('"')[:600]
+    for ask in (user, user + SAME):
+        out = _json(brain, TEXTER, ask, {"type": "object", "required": ["message"], "properties": {
+            "message": {"type": "string"}}}, 250)
+        text = str(out.get("message", "")).strip().strip('"')[:600]
+        if not previous or text.lower() != previous.lower():
+            break
+    else:
+        raise BrainError("I couldn't come up with a different version. Tell me exactly what to change.")
     if not text:
         raise BrainError("The model returned an empty message.")
-    return text, sorted(new_numbers(text, " ".join(filter(None, [request, change, to_name]))))
+    return text, sorted(new_numbers(text, " ".join(filter(None, [request, previous, change, to_name]))))
 
 
 def clean_phone(text, country="91"):

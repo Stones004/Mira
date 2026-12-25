@@ -43,5 +43,7 @@ def nice(dt: datetime, now: datetime) -> str:
         return f"today {clock}"
     if days == 1:
         return f"tomorrow {clock}"
+    if days == -1:
+        return f"yesterday {clock}"
     year = f" {dt.year}" if dt.year != now.year else ""
     return f"{dt.strftime('%a')} {dt.day} {dt.strftime('%b')}{year}, {clock}"

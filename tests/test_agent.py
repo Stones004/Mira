@@ -7,6 +7,7 @@ from mira.cli import Terminal
 from mira.config import Config
 from mira.db import Database
 from mira.reminders import Firing
+from mira.text import expand
 from mira.tools import ToolError
 
 
@@ -26,7 +27,7 @@ class Script:
         kind = next(iter(schema["properties"])) if schema else "say"
         self.calls.append((kind, messages))
         if kind == "tasks":
-            key = last.split("\n\n[LAST")[0]
+            key = last.split("\n\n[LAST")[0].split("\n\n[DRAFT")[0]
             return Reply(json.dumps({"tasks": self.plans.get(key, []), "chat_only": key not in self.plans}))
         if kind == "facts":
             return Reply(json.dumps({"facts": self.facts.get(last.split("MESSAGE:\n")[1], [])}))
@@ -39,7 +40,7 @@ class Script:
         return Reply(self.says.pop(0) if self.says else "Aww.")
 
     def plan(self, msg, *tasks):
-        self.plans[msg] = [{"tool": t, "args": a} for t, a in tasks]
+        self.plans[expand(msg)] = [{"tool": t, "args": a} for t, a in tasks]
         return msg
 
     def kinds(self):
@@ -319,6 +320,7 @@ def test_whatsapp_link_has_number_and_text_and_nothing_is_sent(w):
     w.t.handle("/contact add Priya Rao 98765 43210")
     out = w.send("whatsapp Priya that I'll be 10 minutes late", WA("Priya"))
     assert "not sent" in out and "https://wa.me/919876543210?text=Hey%2C%20running%2010%20minutes%20late%21" in out
+    w.b.text = "I will be 10 minutes late."
     out = w.send("make it more formal"); assert "WhatsApp for Priya Rao" in out
     assert "CHANGE HE WANTS:\nmake it more formal" in w.b.calls[-1][1][-1]["content"]
 

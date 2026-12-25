@@ -110,14 +110,16 @@ def test_always_fits_and_never_drops_persona_or_message(clock):
 def test_time_comes_last(clock):
     b = build(CFG, TokenCounter(), persona="P", message="what day is it", now=clock.now(), summary="S", facts=["F"])
     assert "11:00" not in b.messages[0]["content"]
-    assert b.messages[-1]["content"].endswith("[NOW: Thursday 24 December 2026, 11:00 AM]")
+    assert b.messages[-1]["content"].endswith("[NOW: Thursday 24 December 2026, 11:00 AM, morning]")
 
 
-def test_full_date_only_when_asked(clock):
+def test_full_date_always_and_calendar_only_when_it_matters(clock):
     def tail(m):
         return build(CFG, TokenCounter(), persona="P", message=m, now=clock.now()).messages[-1]["content"]
-    assert "December" not in tail("long day at work, I'm pretty tired".replace("day", "shift"))
-    assert "December" not in tail("hey mira, how's it going?") and "24 December" in tail("what's the date?")
+    assert "24 December" in tail("hey mira, how's it going?") and "Christmas Day" not in tail("hey mira")
+    assert "Tomorrow, Friday 25 December 2026: Christmas Day" in tail("anything special tomorrow?")
+    clock.advance(days=1)
+    assert "Today is Christmas Day" in tail("hello mira")
 
 
 def test_huge_message_is_refused_not_cut(clock):
@@ -140,7 +142,7 @@ def test_history_survives_restart_and_failure_saves_nothing(db, clock, a):
 def test_summary_triggers_at_80_percent_and_keeps_newest(db, clock, a):
     chat, b = make(db, clock, a, ["r " * 200] * 100)
     n = 0
-    while not (chat._recent_tokens(chat.recent()) >= 0.8 * 1200):
+    while not (chat._recent_tokens(chat.recent()) >= 0.8 * CFG.recent_tokens):
         assert chat.summarise() is False
         chat.say(f"message {n} " + "w " * 100); n += 1
     b.script = ["NOTES"]

@@ -38,7 +38,7 @@ class Config:
     persona_file: Path = ROOT / "prompts" / "persona_v5.txt"
     context_tokens: int = 4096
     reply_tokens: int = 700
-    recent_tokens: int = 1200
+    recent_tokens: int = 1500
     reminder_check_seconds: int = 10
     manage_model: bool = True          # load the model on demand through LM Studio
     idle_minutes: int = 15

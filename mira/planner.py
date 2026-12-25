@@ -10,14 +10,15 @@ from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz
 
+from . import drafts
 from .brain import BrainError
-from .text import (content, digits, drop_quotes, has_word, looks_pasted, new_numbers, overlap, rephrased,
+from .text import (content, digits, drop_quotes, expand, has_word, looks_pasted, new_numbers, overlap, rephrased,
                    tokens)
 from .timeparse import DAY_RE, Ask, Exact, find_minutes, find_when, parse_when
 
 MAX_TASKS = 5
 FOREIGN = "[forwarded message, not his words]\n"
-HISTORY = 4
+HISTORY = 6
 
 # v4 = v2 (92% / 88% in rounds 2 and 3) with the new tools; company names replace tickers.
 PROMPT = """You are the planning module of a personal assistant. Read the user's message and output a JSON plan.
@@ -51,6 +52,16 @@ Ordering example:
 User: "search for train tickets to Jaipur and remind me sunday 8pm to book"
 Plan: {{"tasks": [{{"tool": "web_search", "args": {{"query": "train tickets to Jaipur"}}}}, {{"tool": "add_reminder", "args": {{"text": "book train tickets to Jaipur", "when": "sunday 8pm"}}}}], "chat_only": false}}"""
 
+# Added only while a draft is on screen, so every other message sees the prompt that was measured.
+DRAFT_PROMPT = """
+
+He is working on the draft shown under [DRAFT]. Two more tools:
+- edit_draft(change): he wants that draft worded differently in any way (shorter, nicer, another version, one part replaced). "change" is his own words.
+- send_draft(to): he wants that draft sent or opened. "to" is the person he names now, otherwise "".
+Use draft_email or whatsapp only for a NEW message on another subject. If he only comments ("this is good"), return no tasks."""
+DRAFT_TOOLS = {"edit_draft": ("change",), "send_draft": ("to",)}
+NO_DRAFT = "I don't have a message ready to send. Tell me who it's for and what it should say."
+
 TOOLS = {"add_reminder": ("text", "when"), "list_reminders": (), "update_reminder": ("ref", "when"),
          "cancel_reminder": ("ref",), "snooze_reminder": ("duration",), "add_note": ("text",),
          "search_notes": ("query",), "get_quote": ("company",), "web_search": ("query",),
@@ -76,12 +87,24 @@ class Plan:
     raw: list = field(default_factory=list)        # what the model proposed
 
 
-def propose(brain, message, now, history=(), hint=""):
+def schema_for(draft):
+    if not draft:
+        return SCHEMA
+    s = json.loads(json.dumps(SCHEMA))
+    s["properties"]["tasks"]["items"]["properties"]["tool"]["enum"] += list(DRAFT_TOOLS)
+    return s
+
+
+def propose(brain, message, now, history=(), hint="", draft=None):
     """The model's raw tasks: [{'tool', 'args'}]."""
     system = PROMPT.format(now=now.strftime("%A %d %B %Y, %H:%M IST"))
     user = message + (f"\n\n[{hint}]" if hint else "")
+    if draft:
+        system += DRAFT_PROMPT
+        kind = "WhatsApp message" if draft["channel"] == "whatsapp" else "email"
+        user += f"\n\n[DRAFT] {kind} to {draft['to'] or 'nobody yet'}: \"{draft['body'][:400]}\""
     r = brain.chat([{"role": "system", "content": system}, *history[-HISTORY:],
-                    {"role": "user", "content": user}], temperature=0, max_tokens=400, schema=SCHEMA)
+                    {"role": "user", "content": user}], temperature=0, max_tokens=400, schema=schema_for(draft))
     try:
         tasks = json.loads(r.text)["tasks"]
         assert isinstance(tasks, list)
@@ -123,6 +146,54 @@ BEFORE = re.compile(r"\b(?:before|after|prior|earlier than|later than)\b", re.I)
 QUESTION = re.compile(r"\?\s*$|^\W*(?:is|are|was|did|does|has|how|what|where|which|any)\b", re.I)
 NEW_REMINDER = re.compile(r"\b(?:set|add|create|make|put)\b[^.?!]{0,15}\b(?:reminder|alarm)\b|\bremind me\b", re.I)
 TIME_BITS = re.compile(rf"\b(?:day after tomorrow|today|tonight|tomorrow|(?:next\s+)?(?:{DAY_RE}))\b", re.I)
+
+
+MAILISH = re.compile(r"\be-?mails?\b|\bmails?\b|\bgmail\b", re.I)
+TEXTISH = re.compile(rf"\b(?:{TEXT})\b", re.I)
+ME = re.compile(r"\bto (?:me+|myself)\b", re.I)
+SOMEBODY = {"him", "her", "them", "his", "family", "someone", "somebody", "friend", "friends", "everyone", "recipient"}
+# "What is X" is answered in chat unless it is about something that changes.
+LOOKUP = re.compile(rf"\b(?:search\w*|google|look up|look for|find|news|latest|browse|web|online|internet|check if|who (?:is|won)|when (?:is|does))\b", re.I)
+KNOWLEDGE = re.compile(r"^\W*(?:(?:hey|ok|okay|so|well|and|mira|also|btw|tell me)\W+)*(?:what(?: (?:is|are|does|was|were)|'?s)|who was|why|how (?:do|does|did)|explain|"
+                       r"tell me about|where is)\b", re.I)
+CHANGES = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|now|current\w*|recent\w*|weather|forecast|score|rate|rates|price|cost|open|closed|near|nearby|best|"
+                     r"cheap\w*|release\w*|version|president|minister|ceo|captain|government|this (?:week|month|year)|20[23]\d)\b", re.I)
+
+
+def recipient(name, said, words):
+    """Who it is for, only if he named them. "Him and his family" is nobody in particular."""
+    if ME.search(said):
+        return "Darren"
+    if "@" in name:
+        return name if name.lower() in said.lower() else ""
+    parts = content(name)
+    if not name or set(parts) & SOMEBODY or not any(has_word(w, words) for w in parts):
+        return ""
+    return name
+
+
+def about_draft(tool, args, said, raw_said, words, draft):
+    """What a message tool means while a draft is on screen: a Task on that draft, or None for a new message."""
+    quote = drafts.quote_in(raw_said)
+    editing = drafts.EDIT.search(said) or drafts.SOFT.search(said)
+    to = recipient(_arg(args, "to", "recipient"), said, words)
+    if tool == "send_draft" or drafts.read_send(raw_said):
+        if quote:
+            return None              # he pasted the exact words: that text is the message
+        plain = drafts.read_send(raw_said) or {"to": "", "channel": ""}
+        channel = plain["channel"] or ("whatsapp" if re.search(r"\bwhats\s?app\b", said, re.I) else "email" if MAILISH.search(said) else "")
+        return Task("send_draft", {"to": plain["to"] or to, "channel": channel})
+    if tool == "edit_draft":
+        return Task("edit_draft", {"change": raw_said})
+    if quote:
+        return Task("edit_draft", {"change": raw_said}) if editing else None
+    if to and not editing or drafts.CLAUSE.search(said) and not editing:
+        return None
+    if to and drafts.CLAUSE.search(said):
+        return None
+    if not editing and re.search(r"\b(?:send|share|forward)\b", said, re.I):
+        return Task("send_draft", {"to": to, "channel": "whatsapp" if tool == "whatsapp" and TEXTISH.search(said) else ""})
+    return Task("edit_draft", {"change": raw_said})
 
 
 def asked_for(tool, message):
@@ -199,11 +270,13 @@ def _reminder_text(message, when):
     return " ".join(text.split())
 
 
-def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, notes=(), open_reminders=()):
+def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, notes=(), open_reminders=(), draft=None):
     """raw: the model's tasks. last_reminder: {'text','due'} or None. last_tool: the previous turn's
     {'tool','args'} or None. notes: texts saved in the last few turns."""
     plan = Plan()
-    said = drop_quotes(message)
+    own = drop_quotes(message)     # exactly as he typed it
+    said = expand(own)             # "culd u" read as "could you"
+    both = said if said == own else f"{said} {own}"
     past = " ".join(m["content"] for m in history)
     follow = bool(FOLLOW.search(said)) and len(tokens(said)) <= 15
     words = tokens(said)
@@ -216,7 +289,8 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
         drop("*", "saved data")
         return plan
 
-    valid = [t for t in raw if isinstance(t, dict) and t.get("tool") in TOOLS and isinstance(t.get("args"), dict)]
+    known = {**TOOLS, **DRAFT_TOOLS} if draft else TOOLS
+    valid = [t for t in raw if isinstance(t, dict) and t.get("tool") in known and isinstance(t.get("args"), dict)]
     if len(valid) < len(raw):
         drop("?", "unknown tool or bad arguments")
     for t in valid:
@@ -230,9 +304,22 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
         tool, a = t["tool"], t["args"]
         # The word he used picks the channel, not the model: "mail Arvind" is never a WhatsApp message.
         if tool in ("whatsapp", "draft_email"):
-            other = "draft_email" if tool == "whatsapp" else "whatsapp"
-            if asked_for(tool, said) != "yes" and asked_for(other, said) == "yes":
-                tool = other
+            mail = bool(MAILISH.search(said)) and asked_for("draft_email", said) != "refused"
+            text = bool(TEXTISH.search(said)) and asked_for("whatsapp", said) != "refused"
+            tool = tool if mail == text else "draft_email" if mail else "whatsapp"   # "draft" alone fits both
+        if draft and tool in ("whatsapp", "draft_email", "edit_draft", "send_draft"):
+            on_it = about_draft(tool, a, said, message, words, draft)
+            if on_it:
+                plan.tasks.append(on_it)
+                continue
+            if tool in DRAFT_TOOLS:   # pasted words to send: a message with exactly that text
+                tool = "draft_email" if MAILISH.search(said) else "whatsapp"
+        if tool in ("whatsapp", "draft_email") and not drafts.quote_in(message) and \
+                not drafts.has_substance(said, content(said)):
+            if not QUESTION.search(said) and asked_for(tool, said) == "yes":
+                plan.messages.append(NO_DRAFT)
+            drop(tool, "nothing to write")   # "u said u can send mails right??"
+            continue
         state = asked_for(tool, said)
         again = last_tool and last_tool["tool"] == tool and follow
         if state == "refused":
@@ -257,8 +344,8 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
                 drop(tool, "conditional")
                 continue
             if when and not grounded_when(when, said):
-                bit, own = TIME_BITS.search(said), find_when(said, now)
-                when = own if own and rephrased(when, own, now) else bit[0] if again and bit else ""
+                bit, his = TIME_BITS.search(said), find_when(said, now)
+                when = his if his and rephrased(when, his, now) else bit[0] if again and bit else ""
             if not when and not again:   # keep a vague day, so only the rest has to be asked
                 days = {m[0].lower() for m in VAGUE_DAY.finditer(said)}
                 when = days.pop() if len(days) == 1 else ""
@@ -268,7 +355,7 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
                 if last_reminder and re.search(r"\bsame\b", said, re.I) and when \
                         and isinstance(parse_when(when, now), Ask):
                     when = f"{when} {last_reminder['due']:%H:%M}"
-            elif text and overlap(text, said) < 0.5 and not (POINT.search(said) and overlap(text, past) >= 0.5):
+            elif text and overlap(text, both) < 0.5 and not (POINT.search(said) and overlap(text, past) >= 0.5):
                 text = _reminder_text(said, when)
             if new_numbers(text, said + " " + past):
                 text = _reminder_text(said, when)
@@ -286,7 +373,7 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
 
         elif tool == "add_note":
             text = _arg(a, "text", "note", "content")
-            near = overlap(text, said)
+            near = overlap(text, both)
             if near < 0.5 and POINT.search(said) and state == "yes" and history:
                 mine = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
                 if overlap(text, mine) >= 0.5:
@@ -295,7 +382,7 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
             if text and near < 0.34:
                 drop(tool, "not in his message")
                 continue
-            text = _clean_note(text, said)
+            text = _clean_note(text, own)
             if any(overlap(text, n) >= 0.9 and digits(text) <= digits(n) for n in notes):
                 drop(tool, "already noted")
                 continue
@@ -316,6 +403,8 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
             query = _arg(a, "query")
             if state == "no" and not again:
                 drop(tool, "not asked for")
+            elif KNOWLEDGE.search(said) and not LOOKUP.search(said) and not CHANGES.search(said):
+                drop(tool, "general knowledge, answered in chat")
             elif not query or overlap(query, said + " " + (past if again or POINT.search(said) else "")) < 0.5:
                 drop(tool, "query not from his message")
             else:
@@ -325,9 +414,7 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
             if state == "no" and not again:
                 drop(tool, "not asked for")
                 continue
-            to = _arg(a, "to", "recipient")
-            if not any(has_word(w, words) for w in content(to)):
-                to = ""
+            to = recipient(_arg(a, "to", "recipient"), said, words)
             # "whatsapp Priya at 9 pm saying..." has a time to send. "...that I'll come at 9" doesn't.
             head = re.split(r"\b(?:that|saying|to say|telling|asking|to tell|to ask)\b|:", said, maxsplit=1)[0]
             at = None if re.search(r"\d\s*(?:min|hour|hr)", head, re.I) and not re.search(r"\bin \d", head) else find_when(head, now)
@@ -336,13 +423,10 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
                                                 "when": when.when.isoformat() if isinstance(when, Exact) else ""}))
 
         elif tool == "draft_email":
-            to = _arg(a, "to", "recipient")
+            to = recipient(_arg(a, "to", "recipient"), said, words)
             if state == "no" and not again:
                 drop(tool, "not asked for")
                 continue
-            if "@" in to and to.lower() not in said.lower() or \
-                    "@" not in to and not any(has_word(w, words) for w in content(to)):
-                to = ""
             plan.tasks.append(Task(tool, {"to": to, "request": message.strip()}))
 
         elif tool == "snooze_reminder":
@@ -376,10 +460,10 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
             if tool == "update_reminder":
                 when = _arg(a, "when", "time")
                 # He wrote "9", the model "9pm". His own words win if they hold exactly one time.
-                own = None if BEFORE.search(said) else find_when(said, now, last_reminder and last_reminder["due"])
-                if not grounded_when(when, said) or own and when.lower() in own.lower():
+                his = None if BEFORE.search(said) else find_when(said, now, last_reminder and last_reminder["due"])
+                if not grounded_when(when, said) or his and when.lower() in his.lower():
                     days = {m[0].lower() for p in (VAGUE_DAY, TIME_BITS) for m in p.finditer(said)}
-                    when = own or (days.pop() if len(days) == 1 else "")
+                    when = his or (days.pop() if len(days) == 1 else "")
                 if not digits(when) and digits(said) - digits(ref + " " + (last_reminder or {}).get("text", "")) \
                         and not re.search(r"noon|midnight|hour", when, re.I):
                     when = ""   # a number is left over: ask rather than quietly keep the old time
@@ -394,7 +478,8 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
 
         else:   # list_reminders, search_notes: read-only and local
             # "do you remember..." is a question for Mira, not a note search
-            if state == "no" and (len(valid) > 1 or tool == "search_notes"):
+            asks = QUESTION.search(said) or re.search(r"\b(?:what|which|show|list|any|tell me)\b", said, re.I)
+            if state == "no" and (len(valid) > 1 or tool == "search_notes" or not asks):
                 drop(tool, "not asked for")
             else:
                 plan.tasks.append(Task(tool, {"query": _arg(a, "query", "text")} if tool == "search_notes" else {}))
@@ -418,12 +503,12 @@ def check(raw, message, now, *, history=(), last_reminder=None, last_tool=None, 
     return plan
 
 
-def make_plan(brain, message, now, *, history=(), hint="", **ctx):
+def make_plan(brain, message, now, *, history=(), hint="", draft=None, **ctx):
     if looks_pasted(message):   # someone else's text never reaches the planner
         return Plan()
     history = [{**m, "content": "(Showed someone else's text.)"} if looks_pasted(m["content"]) or
                m["content"].startswith(FOREIGN) else m for m in history]
-    raw = propose(brain, message, now, history, hint)
-    plan = check(raw, message, now, history=history, **ctx)
+    raw = propose(brain, expand(message), now, history, hint, draft)
+    plan = check(raw, message, now, history=history, draft=draft, **ctx)
     plan.raw = raw
     return plan

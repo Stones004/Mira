@@ -75,7 +75,7 @@ def find_minutes(text):
 
 def find_when(text, now, base=None):
     """The one time phrase in a sentence that parses fully, in his words, or None."""
-    words = text.split()
+    words = [w for w in text.split() if re.search(r"\w", w)]   # a loose "??" is not a word
     best = []
     for size in range(min(8, len(words)), 0, -1):
         for i in range(len(words) - size + 1):

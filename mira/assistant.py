@@ -10,19 +10,21 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from . import drafts
 from .clock import from_db, nice, to_db
 from .reminders import Reminders
 from .resolver import Aliases, Item, Match, NoMatch, Options, contact_items, resolve
-from .text import content, digits, has_word, tokens
+from .text import content, digits, expand, has_word, tokens
 from .timeparse import Ask, Choose, Exact, parse_when
 from .tools import ToolError, fetch_quote, quote_line, read_results, search_key, web_search, whatsapp_link, write_email, write_text
 
 FIRED_WINDOW_MIN = 30
 RECENT_MIN, RECENT_TURNS = 10, 3
+DRAFT_MIN = 30
 PENDING_MIN = 10
 KEEP_ACTIONS_DAYS = 2          # the undo log holds copies of text, so it is short-lived
 TABLES = {"reminder": "reminders", "note": "notes"}
-_YES = (r"y|yes|yeah|yep|yup|ya|sure|ok|okay|go ahead|do it|please do|"
+_YES = (r"y|yes+|yeah|yea|yep|yup|ya|sure|ok|okay|alright|sounds good|go ahead|go for it|(?:let'?s )?do it|please do|"
         r"yes do it|confirm|correct|right")
 _NO = r"n|no|nope|nah|don'?t|cancel|leave it|never ?mind|not now|skip"
 YES = re.compile(rf"^\W*(?:{_YES})(?:\W+(?:{_YES}|please|thanks|mira))*\W*$", re.I)
@@ -44,6 +46,7 @@ class Outcome:
     token: str | None = None       # identifies the options, so stale buttons can't act
     undo_id: int | None = None
     history: str | None = None     # what later prompts see instead of the message
+    draft: bool = False            # shows a draft, so she adds no remark of her own
     link: str = ""                 # opened by his own tap: (button text is fixed by the front end)
 
 
@@ -155,6 +158,8 @@ class Assistant:
 
     def _read_answer(self, what, message):
         text = " ".join(message.split())
+        if what == "when" or what.startswith("after:"):
+            text = expand(text)
         if what == "when":
             return text if not isinstance(parse_when(text, self.clock.now()), Ask) else None
         if what.startswith("after:"):
@@ -638,7 +643,7 @@ class Assistant:
         msg = f"Draft, not sent:\nTo: {to}\nSubject: {subject}\n\n{body}"
         if check:
             msg += f"\n\nCheck this, you didn't mention it: {', '.join(check)}"
-        return Outcome("done", msg, history=f"(Showed a draft email to {name or 'nobody yet'}.)")
+        return Outcome("done", msg, draft=True, history=f"(Email draft for {name or 'nobody yet'}, not sent: \"{body[:600]}\")")
 
     # --- WhatsApp: prepared here, sent by him ----------------------------------------------------------
     def whatsapp(self, to, request, when=""):
@@ -653,12 +658,12 @@ class Assistant:
                 + [("Someone else", "_text", [to, "", request, when])])
         return self._text(to, "", request, when)
 
-    def _text_to(self, cid, request, when=""):
+    def _text_to(self, cid, request, when="", exact=None):
         c = self.db.one("SELECT * FROM contacts WHERE id=?", (cid,))
-        return self._text(c["name"], c["phone"], request, when)
+        return self._text(c["name"], c["phone"], request, when, exact=exact)
 
-    def _text(self, name, phone, request, when="", previous=None, change=None):
-        text, check = write_text(self.brain, name, request, previous, change)
+    def _text(self, name, phone, request, when="", previous=None, change=None, exact=None):
+        text, check = (exact, []) if exact else write_text(self.brain, name, request, previous, change)
         with self.db.tx() as c:
             c.execute("INSERT INTO drafts (channel, to_name, to_email, phone, subject, body, request, created_at) "
                       "VALUES ('whatsapp',?,'',?,'',?,?,?)",
@@ -669,20 +674,59 @@ class Assistant:
             msg += f"\n\nCheck this, you didn't mention it: {', '.join(check)}"
         if not phone:
             msg += "\n\n(No number saved, so WhatsApp will ask which chat.)"
-        history = f"(Prepared a WhatsApp message for {name or 'someone'}. Not sent.)"
+        history = f"(WhatsApp message for {name or 'someone'}, not sent yet: \"{text}\")"
         if when and not self._passed(when):
             at = nice(datetime.fromisoformat(when), self.clock.now())
             o = self._offer(msg, [(f"Remind me {at}", "_add_at", [f"WhatsApp {name or 'message'}: {text}", when, link])])
-            o.link, o.history = link, history
+            o.link, o.history, o.draft = link, history, True
             return o
-        return Outcome("done", msg, history=history, link=link)
+        return Outcome("done", msg, history=history, link=link, draft=True)
 
-    def recent_draft(self):
-        since = to_db(self.clock.now() - timedelta(minutes=RECENT_MIN))
-        return self.db.one("SELECT * FROM drafts WHERE created_at>=? ORDER BY id DESC LIMIT 1", (since,))
+    # --- the draft on screen ---------------------------------------------------------------------------
+    def current_draft(self):
+        """What "it" means in "send it" and "make it shorter": the newest draft, or a message she wrote
+        out in quotes while chatting. None after half an hour."""
+        since = to_db(self.clock.now() - timedelta(minutes=DRAFT_MIN))
+        d = self.db.one("SELECT * FROM drafts WHERE created_at>=? ORDER BY id DESC LIMIT 1", (since,))
+        rows = self.db.all("SELECT role, content, created_at FROM messages WHERE created_at>=? ORDER BY id DESC LIMIT 4", (since,))
+        for r in rows:
+            if d and r["created_at"] <= d["created_at"]:
+                break
+            text = drafts.quote_in(r["content"])
+            if r["role"] == "assistant" and text and not r["content"].startswith("("):
+                keep = {k: d[k] for k in ("to_name", "to_email", "phone")} if d else dict(to_name="", to_email="", phone="")
+                return {**keep, "channel": "whatsapp", "subject": "", "body": text, "request": "(a message written together in chat)"}
+        return d
 
-    def redraft(self, change):
-        d = self.recent_draft()
+    def edit_draft(self, change):
+        d = self.current_draft()
+        quote = drafts.quote_in(change)
+        if quote:       # he pasted the version he means
+            d = {**(d or dict(to_name="", to_email="", phone="", channel="whatsapp", subject="", request="")), "body": quote}
+            change = drafts.without_quote(change)
+        if not d:
+            return Outcome("error", "I don't have a recent draft to change.")
+        change = expand(change)
         if d["channel"] == "whatsapp":
             return self._text(d["to_name"], d["phone"], d["request"], previous=d["body"], change=change)
         return self._write(d["to_name"], d["to_email"], d["request"], d, change)
+
+    def send_draft(self, to="", channel=""):
+        """Puts the current draft, word for word, behind a button. He does the sending."""
+        d = self.current_draft()
+        if not d:
+            return Outcome("error", "I don't have a recent message to send. Tell me who it's for and what it should say.")
+        if (channel or d["channel"]) == "email":
+            return Outcome("done", "I can't send emails yet. You can copy the draft, or say \"send it on WhatsApp\".")
+        if not to:
+            phone = d["phone"] or next((c["phone"] for c in self.db.all("SELECT name, phone FROM contacts")
+                                        if d["to_name"] and c["name"] == d["to_name"]), "")
+            return self._text(d["to_name"] or "", phone, d["request"], exact=d["body"])
+        r = resolve(to, contact_items(self.db, "phone"), self.aliases.get("contact"))
+        if isinstance(r, Match):
+            return self._text_to(int(r.item.key), d["request"], exact=d["body"])
+        if isinstance(r, Options):
+            return self._offer(f"Which '{to}'?", [
+                (i.label, "_text_to", [int(i.key), d["request"], "", d["body"]]) for i in r.items]
+                + [("Someone else", "_text", [to, "", d["request"], "", None, None, d["body"]])])
+        return self._text(to, "", d["request"], exact=d["body"])

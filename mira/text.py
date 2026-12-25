@@ -17,6 +17,25 @@ def tokens(s):
     return re.findall(r"[a-z\u0900-\u097f]+(?:'[a-z]+)?|\d+(?:[.:]\d+)*(?:[ap]m)?", s)
 
 
+# How he types on his phone. Only used to understand a message; what he saves keeps his own spelling.
+SHORT = {"u": "you", "ur": "your", "culd": "could", "cud": "could", "wuld": "would", "wud": "would", "shuld": "should",
+         "shud": "should", "tht": "that", "bout": "about", "abt": "about", "wts": "what's", "whts": "what's", "wats": "what's",
+         "whats": "what's", "wat": "what", "wht": "what", "wen": "when", "whens": "when's", "jus": "just", "pls": "please",
+         "plz": "please", "plss": "please", "tmrw": "tomorrow", "tmr": "tomorrow", "tmw": "tomorrow", "tomo": "tomorrow",
+         "tmrrw": "tomorrow", "tomorow": "tomorrow", "tommorow": "tomorrow", "tommorrow": "tomorrow", "2moro": "tomorrow",
+         "tdy": "today", "2day": "today", "msg": "message", "msgs": "messages", "mssg": "message", "ppl": "people",
+         "hv": "have", "hav": "have", "dont": "don't", "dnt": "don't", "cant": "can't", "isnt": "isn't", "nxt": "next",
+         "lemme": "let me", "gimme": "give me", "rmd": "remind", "rmnd": "remind", "yea": "yeah", "lets": "let's"}
+_SHORT = re.compile(rf"(?<![\w'@./-])(?:{'|'.join(SHORT)})(?![\w'@/-])", re.I)
+_WT = re.compile(r"\bwt(?=\s+(?:is|are|r|the|do|does|did|about|abt|bout|time|day|date|you|u|can|if)\b)", re.I)   # "wt 72 kg" is a weight
+
+
+def expand(s):
+    """"culd u msg him tmrw" -> "could you message him tomorrow". Quoted words stay as they are."""
+    parts = re.split(r'("[^"]*"|“[^”]*”)', s)
+    return "".join(p if i % 2 else _SHORT.sub(lambda m: SHORT[m[0].lower()], _WT.sub("what", p)) for i, p in enumerate(parts))
+
+
 def content(s):
     return [t for t in tokens(s) if t not in SMALL and not t.endswith("'s") or t[:1].isdigit()] or tokens(s)
 

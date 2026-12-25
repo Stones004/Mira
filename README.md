@@ -3,7 +3,7 @@
 Terminal and Telegram. Python 3.11 or newer. PowerShell, inside this folder:
 
     .venv\Scripts\python -m pip install -r requirements.txt
-    .venv\Scripts\python -m pytest -q          # expect 301 passed
+    .venv\Scripts\python -m pytest -q          # expect 351 passed
     .venv\Scripts\python -m mira --check
     .venv\Scripts\python -m mira
     .venv\Scripts\python evals\run_evals.py    # scores the real model, saves nothing
@@ -43,6 +43,14 @@ If the token ever leaks, send /revoke to @BotFather.
 - `/status`, `/wake` and `/sleep` work from Telegram and the terminal.
 - Problems are written to data/mira.log. It never holds your token, and holds no chat text on purpose.
 - To turn all this off, set manage_model = false in config.toml.
+
+## Drafts, dates and general knowledge
+- The newest message draft stays "open" for 30 minutes. "Shorter", "another version", "replace the last 4 words with ..."
+  and "send it to Priya" all act on it. She still can't send: a button opens WhatsApp and you press send.
+- Plain date and festival questions are answered by code. Festivals that move each year are in data/festivals.csv,
+  filled up to December 2027; add the next year's rows when the government list is out.
+- General knowledge comes from the model, so check anything important, or type "search for ...".
+- `python evals\run_talk.py` plays whole conversations through the real model without saving or sending anything.
 
 ## When she gets something wrong
 Send `/wrong` right after, ideally with what should have happened: `/wrong it should be 9 pm`.

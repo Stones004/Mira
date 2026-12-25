@@ -27,7 +27,7 @@ from mira.config import load_config
 from mira.db import Database
 from mira.memory import Memory
 from mira.planner import check, propose
-from mira.text import drop_quotes, looks_pasted
+from mira.text import drop_quotes, expand, looks_pasted
 from mira.timeparse import Exact, parse_when
 import replay
 
@@ -86,7 +86,7 @@ def planner(brain, cases, clock, name):
         ctx = c.get("ctx") or dict(last_reminder=last, last_tool=tool, open_reminders=[last["text"]] if last else [])
         t0, raw, err = time.perf_counter(), [], ""
         try:
-            raw = [] if looks_pasted(c["msg"]) else propose(brain, c["msg"], now, hist, hint)
+            raw = [] if looks_pasted(c["msg"]) else propose(brain, expand(c["msg"]), now, hist, hint)
         except BrainError as e:
             err = str(e)
         secs = time.perf_counter() - t0

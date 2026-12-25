@@ -6,16 +6,17 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from . import dates, drafts
 from .assistant import NO, YES, Outcome
 from .brain import BrainError, BrainUnavailable, NotReady
-from .clock import to_db
-from .context import MessageTooLong
+from .clock import from_db, to_db
+from .context import GAP, MessageTooLong
 from .planner import FOREIGN, HISTORY, REMIND, make_plan
-from .text import looks_pasted
+from .text import expand, looks_pasted
 
 log = logging.getLogger("mira")
-REVISE = re.compile(r"\b(formal|informal|shorter|longer|polite\w*|friendl\w*|rewrite|reword|change|add|remove|"
-                    r"make it|mention|tone|instead|also say|tell (?:him|her|them))\b", re.I)
+OTHER_TOOL = re.compile(rf"\b(?:{REMIND}|notes?|search|price|stock|snooze|alarm)\b", re.I)
+NEW_MESSAGE = re.compile(r"\b(?:e-?mail|mail|draft|message|text|whats\s?app)\s+(?:\w+\s+)?to\b", re.I)
 UNDO = re.compile(r"^\W*(?:undo|undo (?:that|it))\W*$", re.I)
 SECRET_KEY = re.compile(r"\b(?:tvly|sk|ghp|AIza)[-_][\w-]{8,}|\b\d{5,}:[\w-]{30,}")   # API keys, bot tokens
 DONE = re.compile(r"^\W*(?:done|finished|did it)\W*$", re.I)
@@ -138,11 +139,16 @@ class Agent:
             return self._finish(message, [*skipped, self.a.done_reminder(None)], learn=False)
         # A bare yes or no with nothing waiting is conversation, never a reason to act.
         if not (YES.match(message) or NO.match(message) or looks_pasted(message)):
-            if self.a.recent_draft() and (self._last_tool("draft_email") or self._last_tool("whatsapp")) and REVISE.search(message) \
-                    and not re.search(rf"\b(?:{REMIND}|note|search|price)\b", message, re.I) \
-                    and not re.search(r"\b(?:e-?mail|mail|draft)\s+(?:\w+\s+)?to\b|\bwhats\s?app\b", message, re.I):
-                return self._finish(message, [self._try(lambda: self.a.redraft(message))], tool="whatsapp" if self.a.recent_draft()["channel"] == "whatsapp" else "draft_email")
-            plan = self._plan(message)
+            told = dates.answer(message, self.clock.now(), self._plans_on)
+            if told:
+                return self._finish(message, [*skipped, Outcome("done", told)], learn=False)
+            draft = self.a.current_draft()
+            direct = self._draft_step(message, draft)
+            if direct:
+                return self._finish(message, [*skipped, self._try(direct)], tool="draft")
+            plan = self._plan(message, draft)
+            if draft and not plan.tasks and not plan.messages and self._wants_edit(message, drafts.SOFT, 20):
+                return self._finish(message, [*skipped, self._try(lambda: self.a.edit_draft(message))], tool="draft")
             if plan.tasks or plan.messages:
                 self.db.set_state("queue", [[t.tool, t.args, t.offer] for t in plan.tasks])
                 first = [*skipped, *(Outcome("done", m) for m in plan.messages)]
@@ -152,15 +158,42 @@ class Agent:
         reply = self.chat.say(message)
         return Turn(skipped, reply.text + (" [cut off]" if reply.truncated else ""))
 
-    def _plan(self, message):
+    # --- the draft on screen, and dates: clear cases need no model to understand ---------------------
+    @staticmethod
+    def _wants_edit(message, pattern, longest=30):
+        said = expand(drafts.without_quote(message))
+        return bool(pattern.search(said)) and len(said.split()) <= longest and not drafts.FEELING.search(said) \
+            and not OTHER_TOOL.search(said) and not NEW_MESSAGE.search(said)
+
+    def _draft_step(self, message, draft):
+        quote = drafts.quote_in(message)
+        if not draft and not quote:
+            return None
+        send = None if quote else drafts.read_send(message)
+        if send:
+            return lambda: self.a.send_draft(send["to"], send["channel"])
+        if self._wants_edit(message, drafts.EDIT):
+            return lambda: self.a.edit_draft(message)
+        return None
+
+    def _plans_on(self, day):
+        rows = [r for r in self.a.reminders.open() if self.a.reminders.due(r).date() == day and r["status"] == "pending"]
+        if not rows:
+            return "You have no reminders that day."
+        return "Your reminders:\n" + "\n".join(f"- {self.a._label(r)}" for r in rows)
+
+    def _plan(self, message, draft=None):
         last = self.a.last_reminder()
         recent = self.db.all("SELECT text FROM notes ORDER BY id DESC LIMIT 3")
-        history = [{"role": m["role"], "content": m["content"][:300]} for m in self.chat.recent()[-HISTORY:]]
+        now = self.clock.now()   # a conversation from hours ago can't be what "it" means
+        history = [{"role": m["role"], "content": m["content"][:500]} for m in self.chat.latest(HISTORY)
+                   if now - from_db(m["created_at"], now.tzinfo) < GAP]
         plan = make_plan(
             self.brain, message, self.clock.now(), history=history, hint=self.a.planner_hint(message),
             last_reminder={"text": last["text"], "due": self.a.reminders.due(last)} if last else None,
             last_tool=self._last_tool(), notes=[n["text"] for n in recent],
-            open_reminders=[r["text"] for r in self.a.reminders.open()])
+            open_reminders=[r["text"] for r in self.a.reminders.open()],
+            draft=draft and {"to": draft["to_name"], "channel": draft["channel"], "body": draft["body"]})
         self._plan_trace = {"model": plan.raw, "kept": [[t.tool, t.args, t.offer] for t in plan.tasks],
                             "dropped": plan.dropped}
         return plan
@@ -184,7 +217,7 @@ class Agent:
             self.db.set_state("failed_turn", self.a.turn)
         shown = "\n".join(o.history or o.message for o in outcomes)
         say = ""
-        if mixed and not any(self._waiting(o) or o.kind == "error" for o in outcomes):
+        if mixed and not any(self._waiting(o) or o.kind == "error" or o.draft for o in outcomes):
             say = self.chat.remark(message, shown)
         if not any(o.message == "Chat history deleted." for o in outcomes):
             self.chat.save(message, "\n".join(filter(None, [shown, say])), learn=learn)
@@ -222,6 +255,8 @@ class Agent:
             "web_search": lambda: x.web_search(a["query"]),
             "whatsapp": lambda: x.whatsapp(a["to"], a["request"], a["when"]),
             "draft_email": lambda: x.draft_email(a["to"], a["request"]),
+            "edit_draft": lambda: x.edit_draft(a["change"]),
+            "send_draft": lambda: x.send_draft(a["to"], a["channel"]),
         }[tool]()
 
     def _offer(self, tool, a):
